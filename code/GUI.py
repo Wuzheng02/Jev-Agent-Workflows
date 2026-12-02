@@ -155,6 +155,7 @@ def run(cases: list[dict], api_key: str, args, logger: logging.Logger) -> dict:
         "incorrect": scored - correct,
         "accuracy": correct / scored if scored else None,
         "score_percent": 100 * correct / scored if scored else None,
+        "top1_accuracy_all_questions": correct / len(cases) if status == "completed" else None,
         "coverage": scored / len(cases),
         "error_types": dict(errors),
         "elapsed_seconds": time.perf_counter() - started,

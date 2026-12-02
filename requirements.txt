@@ -1,0 +1,2 @@
+huggingface_hub==2.5.0
+typesafe-sdk==0.7.6

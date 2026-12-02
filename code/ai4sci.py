@@ -307,7 +307,8 @@ def report(recs: list[dict], gw: Jev, wall: float, model: str,
         fn = sum(1 for r in ok if r["gold"] and not r["correct"])
         prec = tp / (tp + fp) if (tp + fp) else float("nan")
         rec_ = tp / (tp + fn) if (tp + fn) else float("nan")
-        f1 = 2 * prec * rec_ / (prec + rec_) if prec and rec_ else float("nan")
+        f1_denominator = 2 * tp + fp + fn
+        f1 = 2 * tp / f1_denominator if f1_denominator else float("nan")
         spec = tn / (tn + fp) if (tn + fp) else float("nan")
         A("")
         A("-- CONFUSION (positive = the property holds) " + "-" * 23)
@@ -394,6 +395,8 @@ def main() -> int:
     ap.add_argument("--state-variant", default="smiles",
                     choices=STATE_VARIANTS,
                     help="which rendering to send as `state` (default: SMILES)")
+    ap.add_argument("--domain", choices=("chemistry", "physics"),
+                    help="score only the chemical or physicochemical subset")
     ap.add_argument("--with-criteria", action="store_true",
                     help="also send each endpoint's true/false criteria wording")
     ap.add_argument("--workers", type=int, default=8)
@@ -425,6 +428,10 @@ def main() -> int:
     if not isinstance(items, list) or not items:
         print(f"{args.bench} is empty or not a list", file=sys.stderr)
         return 2
+    if args.domain:
+        items = [item for item in items if item["domain"] == args.domain]
+        if not items:
+            ap.error(f"no examples in domain {args.domain}")
     if args.every > 1:
         items = items[:: args.every]
     if args.limit:
@@ -487,7 +494,8 @@ def main() -> int:
     vtag = f"_{args.state_variant}" if args.state_variant != "smiles" else ""
     if args.with_criteria:
         vtag += "+crit"
-    base = f"jev_eval{tag}{vtag}_{ts}"
+    domain_tag = f"_{args.domain}" if args.domain else ""
+    base = f"jev_eval{tag}{domain_tag}{vtag}_{ts}"
     jf = os.path.join(args.out_dir, base + ".jsonl")
     tf = os.path.join(args.out_dir, base + ".txt")
 

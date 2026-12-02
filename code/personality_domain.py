@@ -1,5 +1,6 @@
 import os
 import json
+import hashlib
 import time
 import asyncio
 import argparse
@@ -18,6 +19,27 @@ def save_json(file: str | Path, data):
     with file.open("w", encoding="utf-8") as fp:
         json.dump(data, fp, indent=2, ensure_ascii=False)
         fp.write("\n")
+
+LABELS = ("response_type", "feedback_type")
+
+
+def summarize(data, outputs):
+    summary = {"turns": len(data), "total_time": sum(row["time"] for row in outputs.values())}
+    for label in LABELS:
+        labeled = scored = correct = 0
+        for index, row in enumerate(data):
+            gold = row["ground_truth"][label]
+            if gold is None:
+                continue
+            labeled += 1
+            prediction = outputs[str(index)].get(label)
+            if prediction in row["input"]["questions"][label]["criteria"]:
+                scored += 1
+                correct += prediction == gold
+        summary[label] = {"labeled": labeled, "scored": scored, "correct": correct,
+                          "accuracy": correct / scored if scored else None}
+    return summary
+
 
 async def run(data: dict, id: int, client: AsyncTypeSafeClient):
     start_time = time.perf_counter()
@@ -45,7 +67,11 @@ def parse_argument():
     arg_parser.add_argument("--data-file", type=str,
                             default=str(Path(__file__).resolve().parents[1] / "datasets" / "Personality.json"))
     arg_parser.add_argument("--output-file", type=str, default="jev-outputs.json")
+    arg_parser.add_argument("--limit", type=int, help="evaluate only the first N turns")
+    arg_parser.add_argument("--validate-only", action="store_true")
     args = arg_parser.parse_args()
+    if args.limit is not None and args.limit < 1:
+        arg_parser.error("--limit must be positive")
     if args.concurrency < 1:
         arg_parser.error("--concurrency must be greater than 0.")
     return args
@@ -53,6 +79,19 @@ def parse_argument():
 async def main():
     args = parse_argument()
     datas = load_json(args.data_file)
+    if args.limit:
+        datas = datas[:args.limit]
+    for row in datas:
+        for label in LABELS:
+            gold = row["ground_truth"][label]
+            choices = row["input"]["questions"][label]["criteria"]
+            if gold is not None and gold not in choices:
+                raise ValueError(f"Unknown reference for {label}: {gold!r}")
+    if args.validate_only:
+        print(json.dumps({"valid": True, "turns": len(datas)}))
+        return
+    if not os.environ.get(args.api_key_name):
+        raise SystemExit(f"Set {args.api_key_name} before running dialogue inference.")
     outputs = load_json(args.output_file) if Path(args.output_file).exists() else {}
     semaphore = asyncio.Semaphore(args.concurrency)
 
@@ -61,24 +100,30 @@ async def main():
         base_url=args.base_url,
     ) as client:
         async def run_one(data: dict, id: int):
+            # An index alone can refer to a different turn when the input file changes.
+            request = json.dumps(data["input"], sort_keys=True, ensure_ascii=False)
+            fingerprint = hashlib.sha256(request.encode()).hexdigest()
             output = outputs.get(str(id))
             if (isinstance(output, dict)
+                and output.get("input_sha256") == fingerprint
                 and {"response_type", "feedback_type", "time"} <= output.keys()
                 and output.get("error_type") is None
                 and output.get("error_msg") is None
             ):
                 return str(id), output
             async with semaphore:
-                return await run(data, id, client)
+                key, prediction = await run(data, id, client)
+                prediction["input_sha256"] = fingerprint
+                return key, prediction
 
         tasks = [run_one(data, id) for id, data in enumerate(datas)]
         jev_output = dict(await asyncio.gather(*tasks))
 
-    summary = {
-        "total_time": sum((output["time"] for output in jev_output.values()), 0.0),
-    }
+    summary = summarize(datas, jev_output)
+    print(json.dumps(summary, indent=2))
     summary_file = Path(args.output_file).parent / "summary.json"
-    save_json(args.output_file, jev_output)
+    outputs.update(jev_output)
+    save_json(args.output_file, outputs)
     save_json(summary_file, summary)
     print(f"Saved Jev outputs to {args.output_file} and summary to {summary_file}.")
 
