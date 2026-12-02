@@ -73,14 +73,6 @@ Each runner accepts `--help`. Live runs use the model IDs in the released inputs
 <summary>BibTeX</summary>
 
 ```bibtex
-@misc{wu2026jevworkflows,
-  title  = {Is {Jev} a General-Purpose Decision Model for Agent Workflows?},
-  author = {Wu, Zheng and Lu, Yijie and Deng, Zehao and Xue, Chenhao and
-            Zheng, Shijie and Luo, Yibo and Qiu, Jiamin and Ouyang, Siru and
-            Qin, Chengwei and Fei, Hao and Liu, Gongshen and Zhang, Zhuosheng},
-  year   = {2026},
-  url    = {https://github.com/Wuzheng02/Jev-Agent-Workflows}
-}
 ```
 
 </details>
