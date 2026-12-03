@@ -26,18 +26,28 @@ LABELS = ("response_type", "feedback_type")
 def summarize(data, outputs):
     summary = {"turns": len(data), "total_time": sum(row["time"] for row in outputs.values())}
     for label in LABELS:
-        labeled = scored = correct = 0
+        labeled = scored = correct = valid_predictions = outside_choices = 0
         for index, row in enumerate(data):
             gold = row["ground_truth"][label]
+            choices = row["input"]["questions"][label]["criteria"]
+            prediction = outputs[str(index)].get(label)
+            valid = prediction in choices
+            valid_predictions += valid
             if gold is None:
                 continue
             labeled += 1
-            prediction = outputs[str(index)].get(label)
-            if prediction in row["input"]["questions"][label]["criteria"]:
+            if gold not in choices:
+                outside_choices += 1
+            elif valid:
                 scored += 1
                 correct += prediction == gold
-        summary[label] = {"labeled": labeled, "scored": scored, "correct": correct,
-                          "accuracy": correct / scored if scored else None}
+        summary[label] = {
+            "labeled": labeled, "missing_reference": len(data) - labeled,
+            "reference_outside_choices": outside_choices, "scored": scored,
+            "correct": correct, "accuracy": correct / scored if scored else None,
+            "valid_predictions": valid_predictions,
+            "raw_exact_match": correct / valid_predictions if valid_predictions else None,
+        }
     return summary
 
 
@@ -65,11 +75,15 @@ def parse_argument():
     arg_parser.add_argument("--base-url", type=str, default="https://ai-gateway.vercel.sh/typesafe")
     arg_parser.add_argument("--concurrency", type=int, default=8)
     arg_parser.add_argument("--data-file", type=str,
-                            default=str(Path(__file__).resolve().parents[1] / "datasets" / "Personality.json"))
-    arg_parser.add_argument("--output-file", type=str, default="jev-outputs.json")
+                            default=str(Path(__file__).resolve().parents[1] / "datasets" / "Personality_614.json"))
+    arg_parser.add_argument("--output-file", type=str)
     arg_parser.add_argument("--limit", type=int, help="evaluate only the first N turns")
     arg_parser.add_argument("--validate-only", action="store_true")
     args = arg_parser.parse_args()
+    if args.output_file is None:
+        args.output_file = ("dialogue-614/jev-outputs.json"
+                            if Path(args.data_file).name == "Personality_614.json"
+                            else "jev-outputs.json")
     if args.limit is not None and args.limit < 1:
         arg_parser.error("--limit must be positive")
     if args.concurrency < 1:
@@ -85,7 +99,9 @@ async def main():
         for label in LABELS:
             gold = row["ground_truth"][label]
             choices = row["input"]["questions"][label]["criteria"]
-            if gold is not None and gold not in choices:
+            # Some source feedback annotations use codes outside the model's choices.
+            source_feedback = label == "feedback_type" and gold in ("B1", "B4", "B5", "B6")
+            if gold is not None and gold not in choices and not source_feedback:
                 raise ValueError(f"Unknown reference for {label}: {gold!r}")
     if args.validate_only:
         print(json.dumps({"valid": True, "turns": len(datas)}))

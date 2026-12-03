@@ -61,7 +61,7 @@ python evaluate.py science --domain chemistry --state-variant smiles_desc
 python evaluate.py science --domain physics --state-variant smiles
 ```
 
-The released dialogue JSON contains 4,114 turns. The runner reports assistant-response and user-feedback accuracy separately over valid predictions with an available reference label. Reproducing the paper’s 614-turn human-reference score requires the corresponding subset, whose membership is absent from this release.
+The dialogue runner uses the paper’s 614-turn human-reference set. For each question it reports two scores over valid predictions. `accuracy` requires a reference among the model’s choices (608 assistant-response and 565 user-feedback references). `raw_exact_match` counts every valid prediction and treats missing or out-of-choice references as misses. The source has six missing response labels, two missing feedback labels and 47 feedback codes outside the offered choices. The historical scoring convention for these labels is unconfirmed. [Dialogue test data](https://huggingface.co/datasets/wuuuuuz/Jev-Agent-Workflows/blob/main/Personality_614.json)
 
 </details>
 

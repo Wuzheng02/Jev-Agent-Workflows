@@ -7,12 +7,12 @@ from pathlib import Path
 from huggingface_hub import hf_hub_download
 
 DATASET = "wuuuuuz/Jev-Agent-Workflows"
-REVISION = "ea65c24c5f9cdd41b337a174ce256d2c42b89dc0"
+REVISION = "492b8798e5b98e9581e5201cf18e5fe35f059d6b"
 RUNNERS = {
     "gui": ("GUI.py", "--data", "GUI.json"),
     "skills": ("skill_domain.py", "--data", "skill_domain.json"),
     "search": ("search_domain.py", "--data", "search_domain.json"),
-    "dialogue": ("personality_domain.py", "--data-file", "Personality.json"),
+    "dialogue": ("personality_domain.py", "--data-file", "Personality_614.json"),
     "science": ("ai4sci.py", "--bench", "ai4sci_bench.json"),
     "embodied": ("Embodied.py", "--data", "Embodied.json"),
 }
